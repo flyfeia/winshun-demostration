@@ -1,0 +1,38 @@
+{
+  "manifest": 1,
+  "id": "ll.demostration",
+  "$schema": "https://raw.githubusercontent.com/LingCore/WinShun-plugins/main/schema/plugin.schema.json",
+  "name": {"zh": "桌面演示", "en": "Desktop presentation"},
+  "version": "1.0.0",
+  "description": {
+    "zh": "在真实桌面上直接画框、箭头、文字和激光指示，依赖官方“截图与录屏”插件",
+    "en": "Draw rectangles, arrows and text over the live desktop, with a laser pointer; requires the official Screenshot and recording plugin"
+  },
+  "author": "flyfeia",
+  "homepage": "https://github.com/flyfeia/winshun-demostration",
+  "license": "MIT",
+  "minWinShun": "0.85.0",
+  "runtime": {
+    "mode": "resident",
+    "program": "ll.demostration.exe",
+    "memoryMB": 64
+  },
+  "permissions": ["winshun:open"],
+  "commands": [{
+    "id": "main",
+    "keyword": ["draw", "演示", "demostration"],
+    "title": {"zh": "桌面演示", "en": "Desktop presentation"},
+    "description": {
+      "zh": "在实时桌面上画笔、画框、箭头、文字，或打开白板、黑板和激光笔",
+      "en": "Draw on the live desktop with a pen, shapes and text, or use a whiteboard, blackboard and laser pointer"
+    },
+    "hint": {"zh": "按 Enter 开始或退出", "en": "Press Enter to start or exit"},
+    "icon": "glyph:U+E70F",
+    "shortcutRuns": "start",
+    "actions": [{
+      "id": "toggle",
+      "title": {"zh": "开始或退出桌面演示", "en": "Start or exit desktop presentation"},
+      "key": "Enter"
+    }]
+  }]
+}
