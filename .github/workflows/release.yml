@@ -4,8 +4,103 @@ on:
   push:
     tags: ["v*"]
 
+permissions:
+  contents: write
+
 jobs:
   package:
-    permissions:
-      contents: write
-    uses: LingCore/WinShun-plugins/.github/workflows/package.yml@main
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Checkout plugin
+        uses: actions/checkout@v4
+        with:
+          path: plugin
+          persist-credentials: false
+
+      - name: Checkout WinShun plugin tools
+        uses: actions/checkout@v4
+        with:
+          repository: LingCore/WinShun-plugins
+          ref: main
+          path: registry
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Check and package unreviewed native plugin
+        id: pack
+        env:
+          REGISTRY_TOOLS: ${{ github.workspace }}/registry/tools
+          OUT_DIR: ${{ github.workspace }}/out
+        run: python -I "$GITHUB_WORKSPACE/plugin/.github/scripts/package_native.py"
+
+      - name: Check tag and manifest version
+        env:
+          VERSION: ${{ steps.pack.outputs.version }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" != "tag" ] || [ "$GITHUB_REF_NAME" != "v$VERSION" ]; then
+            echo "::error::plugin.json version is $VERSION, but this run is for $GITHUB_REF_TYPE $GITHUB_REF_NAME"
+            exit 1
+          fi
+
+      - name: Publish package to GitHub Release
+        id: release
+        env:
+          FILE: ${{ steps.pack.outputs.file }}
+          SHA: ${{ steps.pack.outputs.sha256 }}
+          NAME: ${{ steps.pack.outputs.name }}
+          VERSION: ${{ steps.pack.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          asset="out/$FILE"
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/$tag/$FILE"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            mkdir -p existing
+            if gh release download "$tag" -p "$FILE" -D existing 2>/dev/null; then
+              existing_sha="$(sha256sum "existing/$FILE" | cut -d' ' -f1)"
+              if [ "$existing_sha" != "$SHA" ]; then
+                echo "::error::$tag already has a different $FILE; bump the version and use a new tag"
+                exit 1
+              fi
+            else
+              gh release upload "$tag" "$asset"
+            fi
+          else
+            notes="在真实桌面上直接画框、箭头、文字和激光指示，依赖官方“截图与录屏”插件。
+
+          最低 Win顺 0.85.0。本包是社区未审核原生插件，安装和每次更新均需用户确认。
+
+          源码提交：$GITHUB_SHA。构建方式见仓库 README。
+
+          Draw rectangles, arrows and text over the live desktop, with a laser pointer. Requires the official Screenshot and recording plugin.
+
+          This is an unreviewed community native plugin. Source commit: $GITHUB_SHA. Build instructions are in the repository README."
+            gh release create "$tag" "$asset" --verify-tag --title "$NAME $VERSION" --notes "$notes"
+          fi
+          echo "url=$url" >> "$GITHUB_OUTPUT"
+
+      - name: Generate plugin library entry
+        env:
+          URL: ${{ steps.release.outputs.url }}
+          ID: ${{ steps.pack.outputs.id }}
+        run: |
+          set -euo pipefail
+          python -I registry/tools/entry.py "$URL" --print \
+            --auto-update \
+            --category windows \
+            --category productivity > entry.json
+          {
+            echo "## 插件库条目"
+            echo
+            echo "将下面的内容保存为 \`plugins/$ID.json\`："
+            echo
+            echo '```json'
+            cat entry.json
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
